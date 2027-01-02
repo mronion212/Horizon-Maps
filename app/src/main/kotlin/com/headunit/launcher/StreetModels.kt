@@ -342,6 +342,8 @@ internal class StreetModels(private val ctx: android.content.Context) {
     @Volatile private var ownMesh: BigMesh? = null
     @Volatile private var ownKey = ""
     private var ownReading = ""
+    val locatorVisibility = LocatorVisibility()
+    @Volatile var onLocatorVisibility: (() -> Unit)? = null
     @Volatile var car: Car? = null
     /** The latitude your car or arrow is at (0 before the first position). */
     val atLat: Double get() = meLat.let { if (it.isNaN()) 0.0 else it }
@@ -653,7 +655,10 @@ internal class StreetModels(private val ctx: android.content.Context) {
                 GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, carVbo); GLES20.glVertexAttribPointer(aInst, 4, GLES20.GL_FLOAT, false, 16, 0)
                 drawMesh(m, 1)
             }
-            (if (PlusModels.singleFile(c.body)) ownGl(c.body) else mesh(c.body + "#t", arrayOf(c.body), true))?.let { m ->
+            val locator = locatorVisibility.ticket(c.body)
+            val bodyMesh = if (PlusModels.singleFile(c.body)) ownGl(c.body) else mesh(c.body + "#t", arrayOf(c.body), true)
+            if (locatorVisibility.report(locator, bodyMesh != null)) onLocatorVisibility?.invoke()
+            bodyMesh?.let { m ->
                 val col = c.colour
                 GLES20.glUniform4f(uTint, ((col shr 16) and 255) / 255f, ((col shr 8) and 255) / 255f, (col and 255) / 255f, if (c.tint) 1f else 0f)
                 val gb = Math.min(1f, c.glowBody.toFloat() + 0.35f * night)
@@ -672,6 +677,7 @@ internal class StreetModels(private val ctx: android.content.Context) {
 
     /** The GL things were lost with the map's drawing context: forget them (without deleting), so they're made again. */
     fun forget() {
+        if (locatorVisibility.contextLost()) onLocatorVisibility?.invoke()
         prog = 0; tried = false; meshes.clear(); carVbo = 0
         for (k in 0 until KINDS) { instVbo[k] = 0; instVer[k] = -1; instN[k] = 0 }
     }

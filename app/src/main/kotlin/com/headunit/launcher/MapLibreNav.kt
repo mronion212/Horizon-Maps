@@ -227,9 +227,15 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
         val own = body != null && PlusModels.singleFile(body)
         val ok = body != null && parts != null && body != "own"
         val sm = street
+        sm?.onLocatorVisibility = if (own) { { ui.post {
+            if (street === sm && sm.car?.body == body) {
+                val missing = !sm.locatorVisibility.ready(body)
+                if (carMissing != missing) { carMissing = missing; arrowShown(arrowOn) }
+            }
+        }; Unit } } else null
+        sm?.locatorVisibility?.select(if (own) body else null)
         street?.car = if (ok) StreetModels.Car(body!!, parts!!, colour, tint, pxPerUnit, glowBody, glowParts, turn, carPx) else null
-        carMissing = body == "own" || (own && sm?.ownState != 1)
-        sm?.onOwn = if (own) { st -> ui.post { if (street === sm && sm.car?.body == body) { carMissing = st != 1; arrowShown(arrowOn); try { map.triggerRepaint() } catch (e: Throwable) { } } } } else null
+        carMissing = body == "own" || (own && sm?.locatorVisibility?.ready(body) != true)
         arrowShown(arrowOn)
         try { map.triggerRepaint() } catch (e: Throwable) { }
     }
