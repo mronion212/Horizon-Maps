@@ -54,7 +54,7 @@ class PlusModelsTest {
         }
     }
 
-    @Test fun `Play assets keep the same longest side as normal imported models`() {
+    @Test fun `Play assets keep their reference sizes and approved node orientation`() {
         val src = File("src/play/assets").takeIf { it.isDirectory } ?: File("app/src/play/assets")
         for (m in PlusModels.models) {
             val path = PlusModels.assetPath(m.uri)!!
@@ -67,9 +67,23 @@ class PlusModelsTest {
             val json = ByteArray(n); bb.get(json)
             val j = JSONObject(String(json, Charsets.UTF_8)); val a = j.getJSONArray("accessors")
             val meshes = j.getJSONArray("meshes"); val nodes = j.getJSONArray("nodes")
-            // All four approved files have a single untransformed mesh node. If the assets change, remeasure as OwnModel does.
+            // The original geometry sets each stable size reference. Dolphin alone has an approved local heading rotation.
             assertEquals(1, nodes.length()); val node = nodes.getJSONObject(0)
-            for (key in listOf("matrix", "rotation", "scale", "translation")) assertFalse(node.has(key))
+            for (key in listOf("matrix", "scale", "translation")) assertFalse(node.has(key))
+            if (m.id == "plus_dolphin") {
+                val rotation = node.getJSONArray("rotation")
+                val expected = doubleArrayOf(0.0, -0.034751336412319145, 0.0, 0.9993959898946753)
+                assertEquals(expected.size, rotation.length())
+                for (i in expected.indices) assertEquals(expected[i], rotation.getDouble(i), 1e-12)
+                // Apply the same node transform as the renderer: the measured eye-to-snout axis now faces -Z.
+                val heading = OwnModel.local(node)
+                val dx = -0.07436363087661485
+                val dz = -1.068
+                assertEquals(0.0, heading[0] * dx + heading[8] * dz, 1e-10)
+                assertTrue(heading[2] * dx + heading[10] * dz < 0.0)
+            } else {
+                assertFalse(node.has("rotation"))
+            }
             val lo = DoubleArray(3) { Double.POSITIVE_INFINITY }; val hi = DoubleArray(3) { Double.NEGATIVE_INFINITY }
             for (k in 0 until meshes.length()) {
                 val prim = meshes.getJSONObject(k).getJSONArray("primitives")
